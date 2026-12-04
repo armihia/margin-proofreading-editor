@@ -1,0 +1,14 @@
+{
+  "name": "margin-proofreading-editor",
+  "private": true,
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "build:vendor": "node scripts/build-vendor.cjs",
+    "test": "node --test \"tests/*.cjs\""
+  },
+  "devDependencies": {
+    "@unified-latex/unified-latex-util-parse": "1.8.4",
+    "diff": "8.0.4",
+    "esbuild": "0.28.2"
+  }
+}

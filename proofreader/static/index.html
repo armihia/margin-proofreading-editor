@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Margin · 论文批注编辑器</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand"><span class="brand-mark">M</span><div><strong>Margin</strong><small>论文批注与翻译</small></div></div>
+      <div class="document-state"><span id="dirtyDot"></span><span id="currentPath">请选择文档</span></div>
+      <div class="top-actions">
+        <button class="ghost" id="templateBtn">Prompt 模板</button>
+        <button class="primary" id="saveBtn">保存 <kbd>Ctrl S</kbd></button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <aside class="files-panel">
+        <div class="panel-heading"><span>项目文档</span><button class="icon-btn" id="newFileBtn" title="新建文件">＋</button></div>
+        <button class="temp-input-btn" id="tempInputBtn"><span>✦</span> 临时输入</button>
+        <div id="fileList" class="file-list"></div>
+        <div class="sidebar-note">批注随文档单独保存<br>不会写入 LaTeX 正文</div>
+      </aside>
+
+      <section class="editor-stage">
+        <div class="editor-toolbar">
+          <div class="shortcut-hint"><span>选中文字后</span><kbd>Ctrl Shift S</kbd> 批注 <span class="dot">·</span> <kbd>Ctrl B / I</kbd> 格式 <span class="dot">·</span> <span>上侧键</span> 翻译 <span class="dot">·</span> <span>下侧键</span> AI</div>
+          <div class="view-actions">
+            <div class="parallel-controls"><button id="toggleParallelSource" type="button" aria-controls="parallelSourceInputHost" aria-expanded="false">原文输入</button><button id="toggleParallelDraft" type="button" aria-controls="parallelDraftHost" aria-expanded="false">修改稿</button><select id="parallelFontSize" aria-label="翻译对照字号"><option value="11">11px</option><option value="12">12px</option><option value="13" selected>13px</option><option value="14">14px</option><option value="16">16px</option><option value="18">18px</option></select></div>
+            <span class="render-type-control"><span id="sourceType">自动识别：TXT</span><select id="renderModeSelect" aria-label="渲染类型"><option value="auto">自动识别</option><option value="tex">LaTeX</option><option value="md">Markdown</option><option value="txt">纯文本</option></select></span>
+            <select id="citationModeSelect" class="citation-mode-select" aria-label="引用显示方式" title="引用显示方式"><option value="keys">引用键小框</option><option value="numbers">顺序编号</option></select>
+            <label class="copy-clean-toggle" title="清理剪贴板中的 highlight 外壳；复制不改原文，剪切仍删除原选区"><input id="stripHighlightOnCopy" type="checkbox">复制/剪切时去除高亮</label>
+            <button id="openSelectionAssistant" type="button" class="assistant-open-btn" title="选中文字后按 Ctrl+Alt+Enter 或鼠标下侧键">选区 AI</button>
+            <div class="view-switch" aria-label="编辑视图">
+              <button class="view-btn" data-view="source">源码</button>
+              <button class="view-btn active" data-view="split">分屏</button>
+              <button class="view-btn" data-view="preview">渲染</button>
+              <button class="view-btn" data-view="compare">文段对比</button>
+              <button class="view-btn" data-view="translate">翻译对照</button>
+            </div>
+            <button id="syncPreviewBtn" class="sync-preview hidden">同步预览修改</button>
+            <div id="stats">0 字符 · 0 条批注</div>
+          </div>
+        </div>
+        <div class="paper-wrap view-split" id="paperWrap">
+          <div id="emptyState" class="empty-state"><div class="empty-glyph">¶</div><h2>打开一篇论文开始校对</h2><p>从左侧选择项目中的 .tex 文件，或新建一个文档。</p></div>
+          <div class="source-pane">
+            <div class="pane-label"><span>SOURCE</span><span>带批注源码</span></div>
+            <div id="editor" class="editor" contenteditable="true" spellcheck="false" data-placeholder="输入或粘贴原文，自动识别 TeX / Markdown / TXT" aria-label="论文正文编辑器"></div>
+            <div class="compare-revised-panel">
+              <div class="pane-label"><span>COMPARISON TEXT</span><span>对比文段</span></div>
+              <div id="compareRevised" class="compare-revised-editor" contenteditable="true" spellcheck="true" data-placeholder="在这里粘贴修改后的文段；切换视图不会清空" aria-label="对比文段编辑器"></div>
+            </div>
+          </div>
+          <div class="preview-pane">
+            <div class="pane-label preview-label">LIVE PREVIEW <span>可直接编辑</span></div>
+            <div class="pane-label parallel-source-label"><select id="parallelSourceVersion" aria-label="英文显示内容"><option value="old">英文 · 原文</option><option value="new">英文 · 修改稿</option><option value="diff">英文 · 差异</option></select></div>
+            <div class="pane-label compare-label"><span>WORD-LEVEL COMPARISON</span><span id="compareStats">等待输入</span></div>
+            <article id="preview" class="preview" contenteditable="true" spellcheck="true" aria-label="实时渲染预览"></article>
+            <article id="parallelRevisedPreview" class="preview parallel-alternate parallel-hidden" aria-label="修改稿渲染"></article>
+            <article id="parallelSourceDiff" class="preview parallel-difference parallel-alternate parallel-hidden" aria-label="英文修改差异"></article>
+            <div id="comparePane" class="compare-result-panel">
+              <div class="diff-legend"><span class="legend-delete">删除</span><span class="legend-add">新增</span><span class="legend-modify">修改</span></div>
+              <div id="compareResult" class="compare-result placeholder">在左下方输入对比文段后，这里会实时显示差异。</div>
+            </div>
+          </div>
+          <div class="parallel-pane">
+            <div class="pane-label"><select id="parallelTranslationVersion" aria-label="中文显示内容"><option value="old">中文 · 原文</option><option value="new">中文 · 修改稿</option><option value="diff">中文 · 差异</option></select><div class="parallel-actions"><button id="copyParallelTranslation" type="button" class="text-btn">复制译文</button><button id="refreshParallelTranslation" type="button" class="text-btn">重新翻译</button><button id="pauseParallelTranslation" type="button" class="text-btn hidden">暂停</button></div></div>
+            <div class="parallel-paper">
+              <div class="parallel-status"><span id="parallelTranslationStatus" role="status">打开文档后自动翻译</span><button id="ignoreParallelProtection" type="button" class="hidden">忽略这一问题</button></div>
+              <article id="parallelTranslation" class="preview parallel-content" aria-label="自动翻译渲染结果"></article>
+              <article id="parallelRevisedTranslation" class="preview parallel-content parallel-hidden" aria-label="修改稿译文渲染"></article>
+              <article id="parallelTranslationDiff" class="preview parallel-content parallel-difference parallel-hidden" aria-label="中文译文差异"></article>
+            </div>
+          </div>
+          <div id="parallelDraftDrawer" class="parallel-draft-drawer"><button id="closeParallelDraft" type="button" class="text-btn">收起</button><div id="parallelSourceInputHost" class="hidden"><div class="pane-label"><span>SOURCE INPUT</span><span>原文输入</span></div></div><div id="parallelDraftHost"></div></div>
+        </div>
+      </section>
+
+      <aside class="inspector">
+        <div class="tabs"><button class="tab active" data-tab="translate">划词翻译</button><button class="tab" data-tab="notes">全部批注 <span id="noteCount">0</span></button><button class="tab" data-tab="assistant">选区 AI</button></div>
+        <section id="translatePanel" class="tab-panel active">
+          <div class="engine-row"><div><label for="translationEngine">翻译引擎</label><select id="translationEngine"><option value="google_free">免密翻译</option><option value="baidu">百度翻译 API</option><option value="google_cloud">Google Cloud</option><option value="llm">LLM 翻译</option><option value="ollama">本地 Ollama 翻译</option></select></div><button id="translationSettingsBtn" class="engine-settings" title="翻译设置">设置</button></div>
+          <div class="engine-row glossary-row"><div><label for="glossarySelect">术语表预设</label><select id="glossarySelect"><option value="">不使用术语表</option></select></div><button id="manageGlossaries" type="button" class="engine-settings">管理</button></div><p id="glossaryStatus" class="glossary-status">未启用术语表</p>
+          <div class="selection-card"><label>所选原文</label><p id="selectedText" class="placeholder">在正文中选中英文即可翻译</p></div>
+          <div class="translate-arrow">↓</div>
+          <div class="translation-card"><div class="card-label"><label for="translationRenderMode">中文翻译</label><div class="translation-actions"><select id="translationRenderMode" aria-label="译文显示模式"><option value="auto">自动渲染</option><option value="tex">LaTeX</option><option value="md">Markdown</option><option value="txt">纯文本</option></select><button id="copyTranslation" class="text-btn">复制</button></div></div><div id="translationText" class="translation-content placeholder">翻译结果会显示在这里</div><div id="translationProtectionWarning" class="translation-protection-warning hidden" role="alert"><p>忽略后直接显示这次已收到的译文，部分公式或格式可能不完整；不会重新请求模型。</p><button id="ignoreTranslationProtection" type="button">忽略这一问题</button></div></div>
+          <button id="translateBtn" class="wide-btn">翻译所选内容</button>
+        </section>
+        <section id="notesPanel" class="tab-panel"><div id="notesList" class="notes-list"></div></section>
+        <section id="assistantPanel" class="tab-panel assistant-panel">
+          <div id="assistantEmpty" class="notes-empty">选中文字后按 Ctrl+Alt+Enter<br>提问，或生成待确认的改写建议</div>
+          <div id="assistantJob" class="hidden">
+            <div class="assistant-status-row"><span id="assistantStatus" role="status"></span><button id="assistantStop" type="button" class="text-btn hidden">停止</button></div>
+            <div class="assistant-panel-tools"><button id="assistantLocate" type="button" class="text-btn">定位原文</button><button id="assistantCopy" type="button" class="text-btn">复制结果</button></div>
+            <div id="assistantResultQuote" class="assistant-original"></div>
+            <div id="assistantQuestionResult" class="hidden"><div id="assistantAnswer" class="translation-content"></div></div>
+            <div id="assistantRewriteResult" class="hidden"><label for="assistantReplacement">待确认改写 · 可直接调整</label><textarea id="assistantReplacement" spellcheck="false"></textarea><details class="assistant-diff-details"><summary>查看改写对照</summary><div id="assistantDiff" class="assistant-diff"></div></details><p id="assistantExplanation" class="assistant-explanation"></p></div>
+            <p id="assistantPanelError" class="dialog-error hidden" role="alert"></p>
+            <div id="assistantActions" class="assistant-actions hidden"><button id="assistantAccept" type="button" class="primary">接受替换</button><button id="assistantReject" type="button" class="ghost">不改</button><button id="assistantContinue" type="button" class="ghost">继续修改</button></div>
+            <div id="assistantFeedbackBox" class="hidden"><label for="assistantFeedback">补充要求</label><textarea id="assistantFeedback" placeholder="哪里还不满意？也可以继续追问。Ctrl+Enter 发送"></textarea><button id="assistantSendFeedback" type="button" class="primary wide">发送补充要求</button></div>
+            <button id="assistantUndo" type="button" class="wide-btn hidden">撤销本次替换</button>
+          </div>
+        </section>
+        <div class="export-box">
+          <label>发送给 AI</label>
+          <div id="promptTargetRow" class="prompt-target-row hidden"><label for="promptTarget">处理对象</label><select id="promptTarget"><option value="source">源码</option><option value="compare">对比文段</option></select></div>
+          <select id="templateSelect"></select>
+          <button id="copyPromptBtn" class="primary wide">复制 Prompt 到剪贴板</button>
+          <small>批注会自动嵌入对应原文</small>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <div id="findPanel" class="find-panel hidden" role="dialog" aria-label="查找和替换源码">
+    <div class="find-row"><input id="findInput" autocomplete="off" placeholder="查找源码内容" aria-label="查找源码内容"><span id="findCount" class="find-count">0 / 0</span><button id="findPrevious" type="button" title="上一个" aria-label="上一个匹配">↑</button><button id="findNext" type="button" title="下一个" aria-label="下一个匹配">↓</button><button id="closeFind" type="button" class="find-close" title="关闭" aria-label="关闭查找">×</button></div>
+    <div class="replace-row"><input id="replaceInput" autocomplete="off" placeholder="替换为……" aria-label="替换文本"><button id="replaceCurrent" type="button">替换</button></div>
+  </div>
+  <dialog id="newFileDialog" class="modal new-file-modal"><form method="dialog"><div class="modal-head"><div><small>New Document</small><h3>新建项目文档</h3></div><button value="cancel" class="close-btn">×</button></div><label for="newFileName">文件名称</label><div class="filename-row"><input id="newFileName" placeholder="例如 paper 或 chapters/introduction"><select id="newFileSuffix"><option value=".tex">.tex · LaTeX</option><option value=".md">.md · Markdown</option><option value=".txt">.txt · 纯文本</option></select></div><p class="dialog-help">只需输入名称，文件类型从右侧选择。</p><div class="modal-actions"><button value="cancel" class="ghost">取消</button><button id="confirmNewFileBtn" type="button" class="primary">创建并打开</button></div></form></dialog>
+
+  <dialog id="commentDialog" class="modal"><form method="dialog"><div class="modal-head"><div><small>添加批注</small><h3 id="commentQuote">所选文字</h3></div><button value="cancel" class="close-btn">×</button></div><textarea id="commentInput" placeholder="例如：这句话堆砌了名词，能否换成更简单的表达？"></textarea><div class="comment-key-hint"><span><kbd>Enter</kbd> 完成批注</span><span><kbd>Ctrl Enter</kbd> 换行</span></div><p id="commentError" class="dialog-error hidden" role="alert"></p><div class="modal-actions"><button value="cancel" class="ghost">取消</button><button id="deleteCommentBtn" type="button" class="danger hidden">删除批注</button><button id="confirmCommentBtn" type="button" class="primary">保存批注</button></div></form></dialog>
+
+  <dialog id="selectionAssistantDialog" class="modal selection-assistant-modal"><form method="dialog">
+    <div class="modal-head"><div><small>Selection Assistant</small><h3>选区 AI 助手</h3></div><button id="closeSelectionAssistant" type="button" class="close-btn" aria-label="关闭选区助手">×</button></div>
+    <label id="assistantSelectionLabel">选区</label><div id="assistantSelectionQuote" class="assistant-selection-quote"></div>
+    <label for="assistantTemplate">任务模板</label><select id="assistantTemplate"></select>
+    <details id="assistantTemplateEditor"><summary>编辑模板</summary><div class="assistant-template-fields"><label for="assistantTemplateName">名称</label><input id="assistantTemplateName"><label for="assistantTemplateMode">任务类型</label><select id="assistantTemplateMode"><option value="ask">提问</option><option value="rewrite">改写</option></select><label for="assistantTemplateBody">模板内容</label><textarea id="assistantTemplateBody" spellcheck="false"></textarea><p class="token-help"><code>{{TEXT}}</code> 选区 · <code>{{REQUEST}}</code> 需求 · <code>{{FORMAT}}</code> 格式</p><div class="assistant-template-actions"><button id="newAssistantTemplate" type="button" class="text-btn">新建</button><button id="deleteAssistantTemplate" type="button" class="danger">删除</button><button id="saveAssistantTemplate" type="button" class="ghost">保存模板</button></div></div></details>
+    <label for="assistantRequirement">问题或修改要求</label><textarea id="assistantRequirement" placeholder="例如：解释这段话，或不改变原意，把这句话写得更简洁。Ctrl+Enter 发送"></textarea>
+    <details id="assistantModelSettings"><summary>模型配置 · 独立于翻译引擎</summary><div class="assistant-model-fields"><label for="assistantProvider">接口类型</label><select id="assistantProvider"><option value="llm">LLM API</option><option value="ollama">本地 Ollama</option></select><label for="assistantUrl">URL</label><input id="assistantUrl" autocomplete="off" placeholder="LLM API 基址或 Ollama 地址"><label for="assistantModel">对话模型名称</label><input id="assistantModel" list="assistantModelList" autocomplete="off"><datalist id="assistantModelList"></datalist><button id="assistantLoadModels" type="button" class="wide-btn hidden">读取本机模型</button><div id="assistantApiKeyRow"><label for="assistantApiKey">API Key · 本地接口可留空</label><input id="assistantApiKey" type="password" autocomplete="new-password"></div><p class="settings-privacy">配置与模板仅保存在当前浏览器，不改变翻译引擎。提问和改写请使用通用对话模型，而非纯翻译模型。</p></div></details>
+    <p id="assistantDialogError" class="dialog-error hidden" role="alert"></p><div class="modal-actions"><button id="cancelSelectionAssistant" type="button" class="ghost">取消</button><button id="submitSelectionAssistant" type="button" class="primary">发送问题</button></div>
+  </form></dialog>
+
+  <dialog id="templateDialog" class="modal template-modal"><form method="dialog"><div class="modal-head"><div><small>Prompt Library</small><h3>管理 Prompt 模板</h3></div><button value="cancel" class="close-btn">×</button></div><div class="template-layout"><div class="template-list"><button id="addTemplateBtn" type="button" class="wide-btn">＋ 新建模板</button><div id="templateItems"></div></div><div class="template-editor"><label>模板名称</label><input id="templateName"><label>模板内容</label><textarea id="templateBody"></textarea><p class="token-help">可用占位符：<code>{{ANNOTATED_TEXT}}</code> 带批注正文 · <code>{{SELECTED_ANNOTATED_TEXT}}</code> 当前选中原文及其批注 · <code>{{PLAIN_TEXT}}</code> 原文 · <code>{{COMMENTS}}</code> 批注清单</p><div class="modal-actions"><button id="deleteTemplateBtn" type="button" class="danger">删除</button><button id="saveTemplateBtn" type="button" class="primary">保存模板</button></div></div></div></form></dialog>
+
+  <dialog id="translationSettingsDialog" class="modal translation-settings-modal"><form method="dialog"><div class="modal-head"><div><small>Translation Engines</small><h3>翻译引擎设置</h3></div><button value="cancel" class="close-btn">×</button></div><label for="settingsEngineSelect">要配置的引擎</label><select id="settingsEngineSelect" class="settings-engine-select"><option value="google_free">免密翻译</option><option value="baidu">百度翻译 API</option><option value="google_cloud">Google Cloud</option><option value="llm">LLM 翻译</option><option value="ollama">本地 Ollama 翻译</option></select><div class="engine-fields" data-engine="google_free"><div class="settings-info">当前免密接口无需配置，适合快速划词翻译。</div></div><div class="engine-fields hidden" data-engine="baidu"><label for="baiduAppId">百度 APP ID</label><input id="baiduAppId" autocomplete="off" placeholder="在百度翻译开放平台获取"><label for="baiduSecretKey">百度密钥</label><input id="baiduSecretKey" type="password" autocomplete="new-password" placeholder="Secret Key"></div><div class="engine-fields hidden" data-engine="google_cloud"><label for="googleCloudKey">Google Cloud API Key</label><input id="googleCloudKey" type="password" autocomplete="new-password" placeholder="已启用 Cloud Translation API 的 Key"></div><div class="engine-fields hidden" data-engine="llm"><label for="llmUrl">接口 URL</label><input id="llmUrl" autocomplete="off" placeholder="例如 http://localhost:11434/v1"><label for="llmModel">模型名称 <em>必填</em></label><input id="llmModel" autocomplete="off" placeholder="例如 qwen2.5:7b 或 gpt-4.1-mini"><label for="llmApiKey">API Key <em>本地模型可留空</em></label><input id="llmApiKey" type="password" autocomplete="new-password" placeholder="本地 LLM 无需填写"></div><div class="engine-fields hidden" data-engine="ollama"><label for="ollamaUrl">Ollama 地址</label><input id="ollamaUrl" autocomplete="off" placeholder="http://localhost:11434"><label for="ollamaModel">模型名称 <em>必填</em></label><input id="ollamaModel" list="ollamaModelList" autocomplete="off" placeholder="例如 translategemma:4b-it-q8_0"><datalist id="ollamaModelList"></datalist><button id="loadOllamaModels" type="button" class="wide-btn">读取本机模型列表</button><p id="ollamaModelStatus" class="settings-privacy" aria-live="polite">使用本机已安装的模型，无需 API Key。</p><label for="ollamaSourceLanguage">原文语言</label><select id="ollamaSourceLanguage" class="settings-engine-select"><option value="en">英语</option><option value="zh-Hans">简体中文</option><option value="ja">日语</option><option value="de">德语</option><option value="fr">法语</option><option value="es">西班牙语</option></select></div><section id="translationPromptSection" class="translation-prompt-section hidden"><div class="prompt-editor-head"><label for="translationPromptProfile">翻译 Prompt</label><button id="resetTranslationPrompt" type="button" class="text-btn" disabled>恢复当前模板默认</button></div><select id="translationPromptProfile" class="settings-engine-select"><option value="llm">LLM / API</option><option value="ollama">Ollama 通用模型</option><option value="translategemma">TranslateGemma 专用模型</option></select><p class="settings-info">默认只翻译自然语言，保留公式、符号、代码、注释、引用与格式；不补写事实、不省略内容，术语保持一致。</p><div id="translationSystemPromptRow"><label for="translationSystemPrompt">系统 Prompt</label><textarea id="translationSystemPrompt" spellcheck="false" disabled></textarea></div><label for="translationUserPrompt">用户 Prompt</label><textarea id="translationUserPrompt" spellcheck="false" disabled></textarea><p class="prompt-placeholder-help"><code>{{TEXT}}</code> 会填入待译原文，必须保留。可用 <code>{{SOURCE_LANGUAGE}}</code>、<code>{{SOURCE_CODE}}</code>、<code>{{TARGET_LANGUAGE}}</code>、<code>{{TARGET_CODE}}</code> 指代语言。<code>{{GLOSSARY}}</code> 可填入当前术语表约束；未填写此占位符时也会自动附加已启用的术语。公式、代码和注释会先作保护，翻译后原样恢复。</p><p id="translationPromptNote" class="settings-privacy">正在读取默认 Prompt…</p></section><p id="translationApiPromptNote" class="settings-info">此专用翻译接口没有 Prompt 参数，不校验公式、代码或注释是否完整保留。启用术语表后，由本地应用使用指定译法。</p><p class="settings-privacy">设置仅保存在当前浏览器中，并只随翻译请求发送到本机应用。</p><p id="translationSettingsError" class="dialog-error hidden" role="alert"></p><div class="modal-actions"><button value="cancel" class="ghost">取消</button><button id="saveTranslationSettingsBtn" type="button" class="primary">保存设置</button></div></form></dialog>
+
+  <dialog id="glossaryDialog" class="modal glossary-modal" aria-labelledby="glossaryDialogTitle"><form>
+    <div class="modal-head"><div><small>Translation Glossary</small><h3 id="glossaryDialogTitle">术语表预设</h3></div><button id="closeGlossaryDialog" type="button" class="close-btn" aria-label="关闭术语表管理">×</button></div>
+    <p class="glossary-help">预设随项目保存。英文默认忽略大小写，较长短语优先；公式、代码和注释不参与匹配。勾选条目可另存为独立预设，原预设内容保留。</p>
+    <div class="glossary-layout">
+      <aside class="glossary-sidebar"><button id="newGlossaryPreset" type="button" class="wide-btn">＋ 新建预设</button><div id="glossaryPresetList" class="glossary-preset-list"></div></aside>
+      <section class="glossary-editor"><fieldset id="glossaryFields">
+        <label for="glossaryName">预设名称</label><input id="glossaryName" autocomplete="off" placeholder="例如：人格记忆论文">
+        <div id="glossaryInheritRow" class="glossary-inherit-row hidden"><label for="glossaryInheritFrom">继承内容</label><select id="glossaryInheritFrom" title="复制所选预设中已经保存的条目，并保留直接母项关联"><option value="">不继承 · 独立预设</option></select></div>
+        <div class="glossary-edit-tools"><label class="glossary-inheritance-toggle" title="关闭时只保存当前预设；联动只同步已有条目的内容修改，不传播新增或删除"><input id="askGlossaryInheritance" type="checkbox" checked>修改关联术语时提醒联动</label><button id="reloadGlossaryPreset" type="button" class="text-btn" title="从已保存的预设重新载入，未保存草稿将先确认">重新载入</button></div>
+        <div class="glossary-table-wrap"><table class="glossary-terms"><thead><tr><th class="glossary-pick"><input id="selectAllGlossaryTerms" type="checkbox" aria-label="全选术语" title="全选可用条目"></th><th>原词 / 短语</th><th>指定译法</th><th>备注（大模型语境提示）</th><th>区分大小写</th><th></th></tr></thead><tbody id="glossaryEntries"></tbody></table></div>
+        <div class="glossary-row-actions"><button id="addGlossaryTerm" type="button" class="wide-btn">＋ 添加术语</button><button id="extractGlossaryTerms" type="button" class="ghost" title="复制所选条目到独立预设，不移动原条目，也不保留继承关联">所选另存为预设</button></div>
+      </fieldset><p id="glossaryError" class="dialog-error hidden" role="alert"></p></section>
+    </div>
+    <div class="modal-actions glossary-actions"><button id="deleteGlossaryPreset" type="button" class="danger">删除预设</button><button id="saveGlossaryPreset" type="button" class="ghost">保存预设</button><button id="saveAndUseGlossary" type="button" class="primary">保存并启用</button></div>
+  </form></dialog>
+
+  <dialog id="glossarySyncDialog" class="modal glossary-sync-modal" aria-labelledby="glossarySyncTitle"><form>
+    <div class="modal-head"><div><h3 id="glossarySyncTitle">确认关联术语修改</h3></div><button type="button" class="close-btn" data-scope="cancel" aria-label="取消联动保存">×</button></div>
+    <p class="glossary-sync-current">当前预设：<strong id="glossarySyncName"></strong></p><ul id="glossarySyncChanges" class="glossary-sync-changes"></ul>
+    <dl class="glossary-sync-targets"><dt>母预设</dt><dd id="glossarySyncParents"></dd><dt>同继承预设</dt><dd id="glossarySyncPeers"></dd></dl>
+    <p class="glossary-help">同步只覆盖本次修改的字段，其他字段和条目保持原样。“只改当前”保留继承关联；新增与删除只作用于当前预设。</p>
+    <p id="glossarySyncDraftWarning" class="dialog-error hidden" role="alert"></p>
+    <div class="modal-actions glossary-sync-actions"><button type="button" class="text-btn" data-scope="cancel">取消</button><button type="button" class="ghost" data-scope="self">只改当前预设</button><button type="button" class="ghost" data-scope="parent">同时修改母预设</button><button type="button" class="primary" data-scope="all">都修改</button></div>
+  </form></dialog>
+  <div id="annotationTooltip" class="annotation-tooltip" role="tooltip" aria-hidden="true"><div id="annotationTooltipText" class="annotation-tooltip-text"></div><div class="annotation-tooltip-hint">内容较长时可在此滚动</div></div>
+  <div id="toast" class="toast"></div>
+  <script>window.MathJax={tex:{inlineMath:[["$","$"],["\\(","\\)"]]},svg:{fontCache:"global"},startup:{typeset:false}};</script>
+  <script id="mathJaxLoader" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js"></script>
+  <script src="/vendor/diff.js"></script>
+  <script src="/comparison.js"></script>
+  <script src="/vendor/latex-parser.js"></script>
+  <script src="/citations.js"></script>
+  <script src="/paper-renderer.js"></script>
+  <script src="/translation-view.js"></script>
+  <script src="/glossary-manager.js"></script>
+  <script src="/text-coordinates.js"></script>
+  <script src="/highlight-markup.js"></script>
+  <script src="/glossary-highlighter.js"></script>
+  <script src="/parallel-translation.js"></script>
+  <script src="/parallel-review.js"></script>
+  <script src="/selection-assistant.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
